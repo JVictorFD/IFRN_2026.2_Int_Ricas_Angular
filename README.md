@@ -2,7 +2,7 @@
 
 Aplicação web SPA (*Single Page Application*) para gestão de inventário de produtos, desenvolvida como projeto prático da disciplina **Interfaces Ricas** (TADS 2026.2 — IFRN).
 
-O sistema implementa um CRUD completo de produtos em **Angular 22**, utilizando **Signals**, **Comunicação entre Componentes**, **Services**, **Signal Forms**, **Rotas com Route Guard**, **HttpClient com Interceptor**, **API REST em Node.js/Express** e **Autenticação JWT**.
+O sistema implementa um CRUD completo de produtos em **Angular 22**, utilizando **Signals**, **Comunicação entre Componentes**, **Services**, **Signal Forms**, **Rotas com Route Guard**, **HttpClient com Interceptor**, **API REST em Node.js/Express**, **Autenticação JWT** e um **Mapa Vetorial Interativo do Galpão** (`/galpao`) com prateleiras porta-pallets e empilhadeira animada.
 
 ---
 
@@ -51,7 +51,9 @@ O sistema implementa um CRUD completo de produtos em **Angular 22**, utilizando 
             ├── produto-stats/             # Cards de métricas e filtros (comunicação via Signals)
             ├── produto-list/              # Listagem, busca, filtros e ações do CRUD
             ├── produto-form/              # Cadastro e edição com Signal Forms e validações
-            └── produto-detail/            # Visualização detalhada do produto (/produtos/:id)
+            ├── produto-detail/            # Visualização detalhada do produto (/produtos/:id)
+            ├── galpao/                    # Mapa vetorial do galpão (porta-pallets + empilhadeira animada)
+            └── galpao-inspector/          # Painel lateral de controle do pallet e telemetria
 ```
 
 ---
@@ -62,13 +64,17 @@ O sistema implementa um CRUD completo de produtos em **Angular 22**, utilizando 
    Define a interface `Produto` contemplando os tipos obrigatórios: `id` (`number`), `nome` (`string`), `quantidade` (`number`), `dataFabricacao` (`Date | string`) e `disponivel` (`boolean`).
 
 2. **Signals e Estado Reativo:**
-   O estado da lista de produtos, carregamento, erros e sessão do usuário é gerenciado com `signal()`, e os valores derivados (total de itens, disponíveis, esgotados e iniciais do usuário) são recalculados automaticamente com `computed()`.
+   O estado da lista de produtos, carregamento, erros, sessão do usuário e movimentações do galpão é gerenciado com `signal()`, enquanto valores derivados (totais de estoque, itens filtrados, níveis de prateleira e iniciais do usuário) são recalculados automaticamente com `computed()`.
 
 3. **Decomposição e Comunicação entre Componentes com Signals:**
-   A interface foi dividida em componentes menores. A comunicação entre o componente pai (`ProdutoListComponent`) e o filho (`ProdutoStatsComponent`) usa as APIs baseadas em Signals:
-   - `input.required<Produto[]>()` — recebe a lista de produtos do pai;
-   - `model<FiltroStatus>('todos')` — *two-way binding* para sincronizar o filtro ativo ao clicar nos cards;
-   - `output<void>()` — emite o evento de criação de novo produto para o pai navegar para `/produtos/novo`.
+   A interface foi dividida em componentes independentes com comunicação via APIs baseadas em Signals:
+   - **`ProdutoListComponent` ↔ `ProdutoStatsComponent`:**
+     - `input.required<Produto[]>()` — envia a lista de produtos do pai para os cards;
+     - `model<FiltroStatus>('todos')` — *two-way binding* sincronizando o filtro ativo ao clicar nos cards;
+     - `output<void>()` — emite o evento de criação de novo produto.
+   - **`GalpaoComponent` ↔ `GalpaoInspectorComponent`:**
+     - `input()` — envia o pallet selecionado, estado de sincronização e histórico de movimentos ao painel lateral;
+     - `output()` — emite as ações de despachar (`-1`), repor (`+5`), alternar setor (Prateleira ↔ Doca) e cadastrar novo produto.
 
 4. **Services (`@Service()` e `inject()`):**
    - `ProdutoService` (`src/app/services/produto.service.ts`): centraliza o estado dos produtos e todas as requisições `GET`, `POST`, `PUT` e `DELETE` via `HttpClient`, utilizando operadores RxJS (`tap` e `catchError`).
@@ -84,15 +90,23 @@ O sistema implementa um CRUD completo de produtos em **Angular 22**, utilizando 
    - `/produtos/novo` — Cadastro protegido (`canActivate: [authGuard]`).
    - `/produtos/:id` — Detalhamento protegido com leitura do parâmetro via `ActivatedRoute`.
    - `/produtos/:id/editar` — Edição protegida com carregamento do item pelo `:id`.
+   - `/galpao` — Mapa vetorial interativo do galpão protegido (`canActivate: [authGuard]`).
    - `''` e `'**'` — Redirecionamentos automáticos.
 
-   Caso um usuário sem autenticação tente acessar qualquer rota de `/produtos`, o `authGuard` redireciona imediatamente para `/login`.
+   Caso um usuário sem autenticação tente acessar qualquer rota protegida, o `authGuard` redireciona imediatamente para `/login`.
 
 7. **Comunicação com Backend, `HttpInterceptor` e Proteção JWT:**
    - `authInterceptor` (`src/app/interceptors/auth.interceptor.ts`) intercepta todas as chamadas do `HttpClient` e injeta o cabeçalho `Authorization: Bearer <token>`. Em respostas `401 Unauthorized`, executa logout automático.
    - No backend (`backend/server.js`), o middleware `autenticarJWT` valida a assinatura do token com `jwt.verify()` em todas as rotas `/api/produtos`, bloqueando acessos sem token válido com `HTTP 401`.
    - O arquivo `proxy.conf.json` encaminha requisições `/api` do Angular (`:4200`) para o Express (`:3000`), evitando problemas de CORS no ambiente local e no GitHub Codespaces.
    - *Nota de segurança:* o token é armazenado em `localStorage` para fins didáticos; em produção, recomenda-se preferir cookies `HttpOnly` (`Secure` e `SameSite`) ou tokens de curta duração mantidos apenas em memória para mitigar riscos de XSS.
+
+8. **Mapa Vetorial do Galpão (`/galpao` — Recurso Extra):**
+   Visualização temática em SVG + CSS + Tailwind (sem bibliotecas 3D externas) conectada diretamente à API REST:
+   - **Prateleiras Porta-Pallets:** exibem produtos com `disponivel: true` sobre pallets de madeira com pilhas de caixas 3D proporcionais à `quantidade`; vãos vazios redirecionam para `/produtos/novo`.
+   - **Doca de Reposição:** agrupa itens indisponíveis/esgotados (`disponivel: false`).
+   - **Alternância de Câmera:** permite trocar entre **Vista Frontal (2D)** e **Perspectiva 2.5D**.
+   - **Empilhadeira Elétrica Animada:** ao despachar (`-1`), repor (`+5`) ou mover entre Prateleira e Doca, o sistema persiste via `PUT /api/produtos/:id` e anima a empilhadeira vetorial transportando o pallet pelo corredor, registrando o evento na telemetria lateral.
 
 ---
 
@@ -168,7 +182,7 @@ curl -i -H "Authorization: Bearer token-invalido" http://localhost:3000/api/prod
 ```
 
 ### Roteiro de Testes Funcionais na Interface
-1. **Route Guard:** Sem estar logado (ou após clicar em **Sair**), acesse `/produtos` ou `/produtos/novo` pela URL. *Esperado:* redirecionamento automático para `/login`.
+1. **Route Guard:** Sem estar logado (ou após clicar em **Sair**), acesse `/produtos` ou `/galpao` pela URL. *Esperado:* redirecionamento automático para `/login`.
 2. **Signal Forms (Login):** Digite um e-mail inválido ou senha com menos de 6 caracteres. *Esperado:* exibição das mensagens de validação e botão de login desabilitado.
 3. **Autenticação JWT:** Faça login com `admin@optimus.com` e `123456`. *Esperado:* resposta `200 OK`, token gravado, redirecionamento para `/produtos` e cabeçalho exibindo o usuário autenticado.
 4. **HttpInterceptor:** No DevTools (`F12` → *Network*), inspecione a chamada `GET /api/produtos`. *Esperado:* cabeçalho `Authorization: Bearer <token>` enviado automaticamente.
@@ -179,6 +193,11 @@ curl -i -H "Authorization: Bearer token-invalido" http://localhost:3000/api/prod
    - **Alterar (`/produtos/:id/editar`):** Edite quantidade ou disponibilidade e salve (`PUT 200`).
    - **Remover:** Clique em **Excluir** e confirme a remoção (`DELETE 204`).
    - **Persistência na API:** Pressione `F5` na tela `/produtos` e confirme que os dados permanecem sincronizados com o backend.
+7. **Mapa Vetorial do Galpão (`/galpao`):**
+   - Alterne entre **Vista Frontal** e **Perspectiva 2.5D**.
+   - Selecione um pallet e clique em **Despachar com empilhadeira (-1)** para ver a empilhadeira atravessando o corredor (`PUT 200`) e o log de telemetria atualizando.
+   - Selecione um item na **Doca de Reposição** e clique em **Repor pallet na prateleira (+5)** para ver a empilhadeira trazendo o pallet de volta e o produto subindo para um vão livre.
+   - Pressione `F5` para confirmar a persistência no backend.
 
 ---
 

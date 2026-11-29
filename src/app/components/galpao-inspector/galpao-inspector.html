@@ -52,14 +52,14 @@
 
       <div class="space-y-2.5">
         <p-button
-          [label]="salvando() ? 'Sincronizando...' : 'Despachar na esteira (-1)'"
+          [label]="salvando() ? 'Sincronizando...' : 'Despachar com empilhadeira (-1)'"
           [disabled]="salvando() || item.quantidade <= 0"
           (onClick)="despachar.emit(item)"
           styleClass="w-full !bg-[#e97850] !border-[#e97850] hover:!bg-[#d96742] !text-white !font-bold !text-xs !py-2.5 !rounded-lg"
         />
 
         <p-button
-          label="Repor lote pela entrada (+5)"
+          label="Repor pallet na prateleira (+5)"
           severity="success"
           [outlined]="true"
           [disabled]="salvando()"
@@ -108,7 +108,7 @@
     <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-100">
       <div>
         <p class="text-[10px] font-bold tracking-[1.4px] uppercase text-slate-400 m-0">TELEMETRIA</p>
-        <h2 class="text-sm font-bold text-[#17212f] mt-0.5 m-0">Movimentos da Esteira</h2>
+        <h2 class="text-sm font-bold text-[#17212f] mt-0.5 m-0">Movimentos da Empilhadeira</h2>
       </div>
       <span class="px-2 py-0.5 rounded-full bg-slate-100 text-[10px] font-semibold text-slate-500">
         {{ movimentos().length }}
@@ -137,7 +137,7 @@
       </ul>
     } @else {
       <p class="text-xs text-slate-400 m-0">
-        Nenhuma movimentação ainda. Use os botões acima para despachar ou repor itens pela esteira.
+        Nenhuma movimentação ainda. Use os botões acima para despachar ou repor itens com a empilhadeira.
       </p>
     }
   </section>

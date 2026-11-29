@@ -13,7 +13,12 @@ interface VagaPrateleira {
   produto: Produto | null;
 }
 
-interface PacoteEsteira {
+interface NivelPrateleira {
+  nome: string;
+  vagas: VagaPrateleira[];
+}
+
+interface ViagemCarrinho {
   uid: number;
   sigla: string;
   delta: string;
@@ -30,14 +35,15 @@ interface PacoteEsteira {
 export class GalpaoComponent implements OnInit {
   readonly produtoService = inject(ProdutoService);
   private readonly router = inject(Router);
+  private viagemTimer: ReturnType<typeof setTimeout> | null = null;
 
-  modoVista = signal<'2d' | '2.5d'>('2.5d');
+  modoVista = signal<'2d' | '2.5d'>('2d');
   produtoSelecionadoId = signal<number | null>(null);
   salvando = signal(false);
   erroAcao = signal<string | null>(null);
 
-  direcaoEsteira = signal<'entrada' | 'saida'>('saida');
-  pacotesEsteira = signal<PacoteEsteira[]>([]);
+  viagemAtiva = signal<ViagemCarrinho | null>(null);
+  ultimaDirecao = signal<'entrada' | 'saida'>('saida');
   movimentos = signal<MovimentoEsteira[]>([]);
 
   disponiveis = computed(() =>
@@ -48,16 +54,24 @@ export class GalpaoComponent implements OnInit {
     this.produtoService.produtos().filter((produto) => !produto.disponivel)
   );
 
-  vagasPrateleira = computed<VagaPrateleira[]>(() => {
+  niveisPrateleira = computed<NivelPrateleira[]>(() => {
     const ativos = this.disponiveis();
     const totalVagas = Math.max(6, Math.ceil((ativos.length + 1) / 3) * 3);
+    const totalNiveis = totalVagas / 3;
 
-    return Array.from({ length: totalVagas }, (_, indice) => {
-      const corredor = String.fromCharCode(65 + Math.floor(indice / 3));
-      const numero = (indice % 3) + 1;
+    return Array.from({ length: totalNiveis }, (_, nivelIndex) => {
+      const letra = String.fromCharCode(65 + nivelIndex);
+      const vagas: VagaPrateleira[] = [0, 1, 2].map((col) => {
+        const indiceGlobal = nivelIndex * 3 + col;
+        return {
+          codigo: `${letra}${col + 1}`,
+          produto: ativos[indiceGlobal] ?? null,
+        };
+      });
+
       return {
-        codigo: `${corredor}${numero}`,
-        produto: ativos[indice] ?? null,
+        nome: `NÍVEL ${totalNiveis - nivelIndex} · SETOR ${letra}`,
+        vagas,
       };
     });
   });
@@ -96,12 +110,12 @@ export class GalpaoComponent implements OnInit {
     return this.produtoSelecionado()?.id === id;
   }
 
-  caixasVisuais(quantidade: number): number[] {
-    if (quantidade <= 0) {
-      return [];
-    }
-    const blocos = Math.min(5, Math.max(1, Math.ceil(quantidade / 4)));
-    return Array.from({ length: blocos }, (_, i) => i);
+  nivelCaixas(quantidade: number): number {
+    if (quantidade <= 0) return 0;
+    if (quantidade <= 4) return 1;
+    if (quantidade <= 10) return 2;
+    if (quantidade <= 16) return 3;
+    return 4;
   }
 
   irParaNovo(): void {
@@ -117,8 +131,8 @@ export class GalpaoComponent implements OnInit {
     const novoStatus = novaQuantidade > 0 ? produto.disponivel : false;
     const acao =
       novaQuantidade === 0
-        ? 'Despachado (esgotou -> movido para Doca)'
-        : 'Despachado na esteira';
+        ? 'Levado à Expedição (esgotou -> Doca)'
+        : 'Pallet levado à Expedição';
 
     this.salvarAlteracao(produto, novaQuantidade, novoStatus, 'saida', '-1 un.', acao);
   }
@@ -135,7 +149,7 @@ export class GalpaoComponent implements OnInit {
       true,
       'entrada',
       '+5 un.',
-      'Lote reposto na prateleira'
+      'Pallet trazido para a Prateleira'
     );
   }
 
@@ -149,8 +163,8 @@ export class GalpaoComponent implements OnInit {
     const direcao = novoStatus ? 'entrada' : 'saida';
     const delta = novoStatus ? 'Prateleira' : 'Doca';
     const acao = novoStatus
-      ? 'Ativado na prateleira'
-      : 'Movido para Doca de Reposição';
+      ? 'Transportado da Doca -> Prateleira'
+      : 'Transportado da Prateleira -> Doca';
 
     this.salvarAlteracao(produto, novaQuantidade, novoStatus, direcao, delta, acao);
   }
@@ -177,7 +191,7 @@ export class GalpaoComponent implements OnInit {
         next: (atualizado) => {
           this.salvando.set(false);
           this.produtoSelecionadoId.set(atualizado.id);
-          this.animarEsteira(atualizado, direcao, delta, acao);
+          this.dispararCarrinho(atualizado, direcao, delta, acao);
         },
         error: () => {
           this.salvando.set(false);
@@ -186,7 +200,7 @@ export class GalpaoComponent implements OnInit {
       });
   }
 
-  private animarEsteira(
+  private dispararCarrinho(
     produto: Produto,
     direcao: 'entrada' | 'saida',
     delta: string,
@@ -200,14 +214,19 @@ export class GalpaoComponent implements OnInit {
       second: '2-digit',
     });
 
-    this.direcaoEsteira.set(direcao);
-    this.pacotesEsteira.update((lista) => [...lista, { uid, sigla, delta, direcao }]);
+    this.ultimaDirecao.set(direcao);
+    this.viagemAtiva.set({ uid, sigla, delta, direcao });
     this.movimentos.update((lista) =>
       [{ uid, hora, produtoNome: produto.nome, acao, delta, direcao }, ...lista].slice(0, 6)
     );
 
-    setTimeout(() => {
-      this.pacotesEsteira.update((lista) => lista.filter((pacote) => pacote.uid !== uid));
-    }, 1150);
+    if (this.viagemTimer) {
+      clearTimeout(this.viagemTimer);
+    }
+
+    this.viagemTimer = setTimeout(() => {
+      this.viagemAtiva.set(null);
+      this.viagemTimer = null;
+    }, 1850);
   }
 }
