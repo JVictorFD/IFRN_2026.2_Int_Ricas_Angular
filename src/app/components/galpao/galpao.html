@@ -1,0 +1,251 @@
+<div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
+  <div>
+    <p class="text-[10px] font-bold tracking-[1.4px] uppercase text-slate-400 m-0">
+      OPERAÇÃO LOGÍSTICA INTERATIVA
+    </p>
+    <h1 class="text-2xl sm:text-3xl font-bold text-[#17212f] tracking-tight mt-1 mb-1">
+      Mapa do Galpão <span class="text-[#f4a261]">✦</span>
+    </h1>
+    <p class="text-sm text-slate-500 m-0">
+      Clique nos pallets para inspecionar, mover entre prateleiras e doca ou acionar a esteira em tempo real.
+    </p>
+  </div>
+
+  <div class="flex flex-wrap items-center gap-2">
+    <div class="inline-flex rounded-lg border border-slate-200 bg-white p-1 shadow-2xs">
+      <button
+        type="button"
+        (click)="alternarModoVista('2d')"
+        class="px-3 py-1.5 rounded-md text-xs font-bold border-0 cursor-pointer transition"
+        [class.bg-[#17212f]]="modoVista() === '2d'"
+        [class.text-white]="modoVista() === '2d'"
+        [class.bg-transparent]="modoVista() !== '2d'"
+        [class.text-slate-500]="modoVista() !== '2d'"
+      >
+        Planta 2D
+      </button>
+      <button
+        type="button"
+        (click)="alternarModoVista('2.5d')"
+        class="px-3 py-1.5 rounded-md text-xs font-bold border-0 cursor-pointer transition"
+        [class.bg-[#e97850]]="modoVista() === '2.5d'"
+        [class.text-white]="modoVista() === '2.5d'"
+        [class.bg-transparent]="modoVista() !== '2.5d'"
+        [class.text-slate-500]="modoVista() !== '2.5d'"
+      >
+        Vista 2.5D
+      </button>
+    </div>
+
+    <p-button
+      label="+ Novo produto"
+      (onClick)="irParaNovo()"
+      styleClass="!bg-[#e97850] !border-[#e97850] hover:!bg-[#d96742] !text-white !font-bold !text-xs !px-4 !py-2.5 !rounded-lg"
+    />
+  </div>
+</div>
+
+@if (erroAcao() || produtoService.erro()) {
+  <div class="mb-5 rounded-lg bg-red-50 border border-red-200 px-4 py-3 text-xs font-medium text-red-700">
+    {{ erroAcao() ?? produtoService.erro() }}
+  </div>
+}
+
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+  <!-- PLANTA DO GALPÃO + ESTEIRA -->
+  <div class="xl:col-span-8 space-y-5">
+    <div class="galpao-palco">
+      <section
+        class="galpao-chao rounded-2xl border-2 border-slate-700 bg-[#1e293b] p-5 sm:p-6 text-slate-100"
+        [class.modo-25d]="modoVista() === '2.5d'"
+      >
+        <!-- Cabeçalho interno do Galpão -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-dashed border-slate-600/80">
+          <div class="flex items-center gap-2 text-xs font-bold tracking-wider uppercase text-amber-300">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            CENTRO DE DISTRIBUIÇÃO · SETOR A/B
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
+            <span>Prateleiras: <strong class="text-emerald-400">{{ disponiveis().length }}</strong></span>
+            <span>·</span>
+            <span>Doca: <strong class="text-amber-400">{{ doca().length }}</strong></span>
+            <span>·</span>
+            <span>Volume total: <strong class="text-white">{{ totalUnidades() }} un.</strong></span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <!-- ZONA DE PRATELEIRAS ATIVAS -->
+          <div class="lg:col-span-8">
+            <div class="flex items-center justify-between mb-3">
+              <span class="text-[10px] font-bold tracking-[1.4px] uppercase text-emerald-400">
+                SETOR DE PRATELEIRAS (DISPONÍVEIS)
+              </span>
+              <span class="text-[10px] text-slate-400">Clique no pallet para operar</span>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3.5">
+              @for (vaga of vagasPrateleira(); track vaga.codigo) {
+                @if (vaga.produto; as item) {
+                  <button
+                    type="button"
+                    (click)="selecionarProduto(item.id)"
+                    class="pallet-card text-left rounded-xl p-3.5 border-2 bg-slate-800/95 hover:bg-slate-800 transition cursor-pointer flex flex-col justify-between min-h-[124px]"
+                    [class.border-[#e97850]]="estaSelecionado(item.id)"
+                    [class.ring-2]="estaSelecionado(item.id)"
+                    [class.ring-[#e97850]/40]="estaSelecionado(item.id)"
+                    [class.border-emerald-500/40]="!estaSelecionado(item.id)"
+                  >
+                    <div class="flex items-center justify-between gap-2 w-full">
+                      <span class="px-1.5 py-0.5 rounded bg-slate-700 text-[10px] font-mono font-bold text-slate-300">
+                        {{ vaga.codigo }}
+                      </span>
+                      <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
+                        {{ item.quantidade }} un.
+                      </span>
+                    </div>
+
+                    <!-- Pilha visual de caixas proporcional à quantidade -->
+                    <div class="flex items-end gap-1 my-2.5 h-5" aria-hidden="true">
+                      @for (caixa of caixasVisuais(item.quantidade); track caixa) {
+                        <span
+                          class="w-4 rounded-xs bg-[#f4a261] border border-[#e97850] shadow-xs"
+                          [style.height.px]="10 + caixa * 2"
+                        ></span>
+                      }
+                    </div>
+
+                    <strong class="block text-xs font-semibold text-white leading-snug line-clamp-2">
+                      {{ item.nome }}
+                    </strong>
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    (click)="irParaNovo()"
+                    class="rounded-xl p-3.5 border-2 border-dashed border-slate-600/80 bg-slate-900/40 hover:border-[#f4a261] hover:bg-slate-800/60 transition cursor-pointer flex flex-col items-center justify-center text-center min-h-[124px] text-slate-400 hover:text-[#f4a261]"
+                  >
+                    <span class="text-[10px] font-mono uppercase mb-1">{{ vaga.codigo }}</span>
+                    <span class="text-xl font-bold leading-none mb-1">+</span>
+                    <span class="text-[11px] font-medium">Vaga livre</span>
+                  </button>
+                }
+              }
+            </div>
+          </div>
+
+          <!-- DOCA DE REPOSIÇÃO (ESGOTADOS / INDISPONÍVEIS) -->
+          <div class="lg:col-span-4 flex flex-col">
+            <div class="flex items-center justify-between mb-3">
+              <span class="text-[10px] font-bold tracking-[1.4px] uppercase text-amber-400">
+                DOCA DE REPOSIÇÃO
+              </span>
+              <span class="text-[10px] text-slate-400">Fora de estoque</span>
+            </div>
+
+            <div class="faixa-doca flex-1 rounded-xl border-2 border-dashed border-amber-400/60 p-3 space-y-2.5 min-h-[220px]">
+              @if (doca().length > 0) {
+                @for (item of doca(); track item.id) {
+                  <button
+                    type="button"
+                    (click)="selecionarProduto(item.id)"
+                    class="pallet-card w-full text-left rounded-lg p-3 border-2 bg-slate-900/90 hover:bg-slate-900 transition cursor-pointer"
+                    [class.border-[#e97850]]="estaSelecionado(item.id)"
+                    [class.ring-2]="estaSelecionado(item.id)"
+                    [class.ring-[#e97850]/40]="estaSelecionado(item.id)"
+                    [class.border-amber-500/50]="!estaSelecionado(item.id)"
+                  >
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                      <span class="inline-flex items-center justify-center w-6 h-6 rounded-md bg-amber-500/20 text-amber-300 font-bold text-xs">
+                        {{ item.nome.charAt(0).toUpperCase() || '?' }}
+                      </span>
+                      <span class="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded-full">
+                        {{ item.quantidade }} un.
+                      </span>
+                    </div>
+                    <strong class="block text-xs font-semibold text-slate-100 truncate">
+                      {{ item.nome }}
+                    </strong>
+                    <small class="block text-[10px] text-amber-300/80 mt-0.5">
+                      Aguardando reposição
+                    </small>
+                  </button>
+                }
+              } @else {
+                <div class="h-full min-h-[180px] flex flex-col items-center justify-center text-center px-3 text-amber-200/70">
+                  <span class="text-xl mb-1">✓</span>
+                  <strong class="text-xs font-semibold">Doca livre</strong>
+                  <small class="text-[11px] opacity-80">Todos os produtos estão ativos nas prateleiras.</small>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ESTEIRA DE EXPEDIÇÃO ANIMADA -->
+    <section class="rounded-xl border border-slate-700 bg-[#17212f] p-4 text-slate-200 shadow-sm">
+      <div class="flex items-center justify-between gap-2 mb-3">
+        <span class="text-[10px] font-bold tracking-[1.5px] uppercase text-slate-400">
+          ESTEIRA DE EXPEDIÇÃO & ABASTECIMENTO
+        </span>
+        <span class="text-[11px] font-semibold" [class.text-emerald-400]="direcaoEsteira() === 'entrada'" [class.text-[#f4a261]]="direcaoEsteira() === 'saida'">
+          {{ direcaoEsteira() === 'entrada' ? '◀ Fluxo: Reposição (Entrada)' : 'Fluxo: Despacho (Saída) ▶' }}
+        </span>
+      </div>
+
+      <div class="relative flex items-center gap-3">
+        <div class="shrink-0 px-2.5 py-2 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold uppercase tracking-wider text-center">
+          Doca<br />Entrada
+        </div>
+
+        <div
+          class="esteira-trilho relative flex-1 h-14 rounded-lg border-2 border-slate-600 overflow-hidden"
+          [class.reversa]="direcaoEsteira() === 'entrada'"
+        >
+          @if (pacotesEsteira().length === 0) {
+            <div class="h-full flex items-center justify-center text-[11px] font-mono text-slate-400/90 select-none">
+              ESTEIRA EM OPERAÇÃO · PRONTA PARA MOVIMENTAÇÃO
+            </div>
+          }
+
+          @for (pacote of pacotesEsteira(); track pacote.uid) {
+            <div
+              class="pacote-box absolute top-1/2 -translate-y-1/2 flex items-center gap-1.5 px-2.5 py-1.5 rounded-md shadow-md font-bold text-xs whitespace-nowrap"
+              [class.pacote-saida]="pacote.direcao === 'saida'"
+              [class.pacote-entrada]="pacote.direcao === 'entrada'"
+              [class.bg-[#f4a261]]="pacote.direcao === 'saida'"
+              [class.text-[#17212f]]="pacote.direcao === 'saida'"
+              [class.bg-emerald-400]="pacote.direcao === 'entrada'"
+              [class.text-slate-900]="pacote.direcao === 'entrada'"
+            >
+              <span class="grid place-items-center w-5 h-5 rounded bg-black/15 text-[11px] font-extrabold">
+                {{ pacote.sigla }}
+              </span>
+              <span>{{ pacote.delta }}</span>
+            </div>
+          }
+        </div>
+
+        <div class="shrink-0 px-2.5 py-2 rounded-lg bg-[#e97850]/20 border border-[#e97850]/50 text-[#f4a261] text-[10px] font-bold uppercase tracking-wider text-center">
+          Expedição<br />Saída
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- COMPONENTE FILHO: INSPETOR LATERAL -->
+  <div class="xl:col-span-4">
+    <app-galpao-inspector
+      [produto]="produtoSelecionado()"
+      [salvando]="salvando()"
+      [movimentos]="movimentos()"
+      (despachar)="despacharProduto($event)"
+      (repor)="reporProduto($event)"
+      (alternarStatus)="alternarStatusProduto($event)"
+      (novoProduto)="irParaNovo()"
+    />
+  </div>
+</div>
